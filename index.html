@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur SOC | CyberWarRoom</title>
+<meta name="description" content="Simulateur du SIEM CyberWarRoom (Ydays Ynov) : traite les alertes du scénario « le stand piégé » et prends la décision de crise.">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Simulateur SOC CyberWarRoom : le stand piégé">
+<meta property="og:description" content="Les alertes tombent sur le SIEM du salon. Ouvre-les, tranche, et gère l'incident. Score sur 100.">
+<meta property="og:url" content="https://nissa-k.github.io/garde-soc/">
+<meta property="og:image" content="https://nissa-k.github.io/garde-soc/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Barlow+Condensed:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+/* mêmes variables que le dashboard CyberWarRoom (thème sombre) */
+:root {
+  --yd-bg: #0f141b;
+  --yd-surface: #161d26;
+  --yd-surface-alt: #1d2632;
+  --yd-surface-hover: #253040;
+  --yd-border: #2c3849;
+  --yd-text: #e6edf3;
+  --yd-text-muted: #9aa7b8;
+  --yd-accent: #ef4444;
+  --yd-accent-hover: #f87171;
+  --yd-accent-text: #ffffff;
+  --yd-lien: #fca5a5;
+  --yd-err: #fca5a5;   --yd-err-bg: #dc262629;
+  --yd-warn: #fcd34d;  --yd-warn-bg: #d9770629;
+  --yd-ok: #86efac;    --yd-ok-bg: #22c55e26;
+  --yd-info: #7dd3fc;  --yd-info-bg: #0ea5e924;
+  --yd-rose: #e5397a;
+  --yd-radius: 6px;
+  --yd-font: "Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif;
+  --yd-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--yd-bg); color: var(--yd-text); font: 15px/1.5 var(--yd-font); min-height: 100vh; }
+a { color: var(--yd-lien); }
+.cache { display: none !important; }
+.mono { font-family: var(--yd-mono); }
+.muted { color: var(--yd-text-muted); }
+
+/* boutons */
+.btn { font: 700 13px var(--yd-font); border-radius: var(--yd-radius); border: 1px solid var(--yd-border); background: var(--yd-surface-alt); color: var(--yd-text); padding: 7px 12px; cursor: pointer; }
+.btn:hover { background: var(--yd-surface-hover); }
+.btn--primary { background: var(--yd-accent); border-color: var(--yd-accent); color: var(--yd-accent-text); }
+.btn--primary:hover { background: var(--yd-accent-hover); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn--lg { font-size: 15px; padding: 10px 18px; }
+
+/* badges */
+.badge { display: inline-block; font: 700 12px var(--yd-font); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.b-crit { background: var(--yd-err-bg); color: var(--yd-err); outline: 1px solid #f871714d; }
+.b-haute { background: var(--yd-warn-bg); color: var(--yd-warn); }
+.b-moy { background: var(--yd-info-bg); color: var(--yd-info); }
+.b-basse { background: var(--yd-surface-alt); color: var(--yd-text-muted); }
+.b-new { background: #ef4444; color: #fff; }
+.b-cours { background: var(--yd-warn-bg); color: var(--yd-warn); }
+.b-close { background: var(--yd-ok-bg); color: var(--yd-ok); }
+
+/* en-tête */
+.header { background: var(--yd-surface); border-bottom: 3px solid #ef4444; }
+.container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.header__top { display: flex; align-items: center; gap: 12px; height: 54px; }
+.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; }
+.brand svg { width: 30px; height: 30px; }
+.wordmark { font: 700 23px/1 "Barlow Condensed", sans-serif; letter-spacing: .5px; color: var(--yd-text); }
+.wordmark span { color: #8c98a8; font-weight: 500; }
+.header__tools { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.search { background: var(--yd-bg); border: 1px solid var(--yd-border); border-radius: var(--yd-radius); color: var(--yd-text-muted); font: 13px var(--yd-font); padding: 6px 10px; width: 170px; }
+.notif.ping { border-color: var(--yd-rose); }
+.nav { display: flex; gap: 4px; overflow-x: auto; }
+.nav a { color: var(--yd-text-muted); text-decoration: none; font-size: 14px; padding: 10px 10px; border-bottom: 2px solid transparent; white-space: nowrap; cursor: default; }
+.nav a.actif { color: var(--yd-text); border-color: var(--yd-accent); }
+.nav a.lien { cursor: pointer; }
+.nav a.lien:hover { color: var(--yd-text); }
+
+/* bandeau incident */
+.bandeau { margin: 18px 0 0; background: #2a1215; border: 1px solid #7f1d1d; border-top: 2px dashed #ef4444; border-radius: var(--yd-radius); padding: 10px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bandeau .tplus { font: 600 20px var(--yd-mono); }
+.bandeau .txt { font: 13px var(--yd-mono); }
+.bandeau .btn { margin-left: auto; }
+
+main.container { padding-top: 6px; padding-bottom: 40px; }
+.fil { font-size: 13px; color: var(--yd-text-muted); margin: 18px 0 8px; }
+.fil a { cursor: pointer; }
+.h1 { font-size: 26px; font-weight: 700; margin: 6px 0 4px; line-height: 1.2; }
+.row-between { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.meta { font-size: 13px; color: var(--yd-text-muted); margin: 0 0 16px; }
+
+.card { background: var(--yd-surface); border: 1px solid var(--yd-border); border-radius: var(--yd-radius); margin-bottom: 16px; overflow: hidden; }
+.card__h { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--yd-border); font-weight: 700; font-size: 14px; }
+.card__b { padding: 14px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid2 > * { min-width: 0; }
+@media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .search, .analyste { display: none; } body { overflow-x: hidden; } .wordmark { font-size: 21px; } }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { background: var(--yd-surface-alt); color: var(--yd-text-muted); font-size: 12px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: .3px; padding: 8px 12px; white-space: nowrap; }
+td { padding: 9px 12px; border-top: 1px solid var(--yd-border); vertical-align: middle; }
+.scroll { overflow-x: auto; }
+tr.cliquable { cursor: pointer; }
+tr.cliquable:hover td { background: var(--yd-surface-hover); }
+tr.arrivee td { animation: arrivee 1.6s ease-out; }
+tr.a-traiter td:first-child { box-shadow: inset 3px 0 0 #ef4444; }
+@keyframes arrivee { 0% { background: #e5397a33; } 100% { background: transparent; } }
+td .lien-regle { color: var(--yd-lien); text-decoration: underline; text-underline-offset: 2px; }
+
+.champs td:first-child { color: var(--yd-text-muted); font-size: 12px; font-weight: 700; text-transform: uppercase; width: 42%; }
+.champs td:last-child { font-family: var(--yd-mono); font-size: 13px; }
+pre.brut { margin: 0; padding: 14px; font: 12.5px/1.6 var(--yd-mono); color: #c9d4e0; background: var(--yd-bg); max-height: 330px; overflow: auto; }
+
+.chrono { list-style: none; margin: 0; padding: 0; }
+.chrono li { display: grid; grid-template-columns: 70px 80px 1fr; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--yd-border); font-size: 13.5px; }
+.chrono li:first-child { border-top: 0; }
+.chrono .h { font-family: var(--yd-mono); font-size: 12.5px; }
+.chrono .s { color: var(--yd-text-muted); }
+@media (max-width: 560px) { .chrono li { grid-template-columns: 60px 1fr; } .chrono .s { display: none; } }
+
+/* bloc décision */
+.decision { border-color: #7f1d1d; }
+.decision .card__h { background: #2a1215; color: #fecaca; }
+.choix { display: grid; gap: 8px; }
+.choix button { text-align: left; font: 500 14px/1.4 var(--yd-font); color: var(--yd-text); background: var(--yd-surface-alt); border: 1px solid var(--yd-border); border-radius: var(--yd-radius); padding: 11px 13px; cursor: pointer; }
+.choix button:hover:not(:disabled) { border-color: #ef4444; background: #2a1215; }
+.choix button:disabled { cursor: default; opacity: .55; }
+.choix button.bon { opacity: 1; border-color: #22c55e; background: var(--yd-ok-bg); }
+.choix button.partiel { opacity: 1; border-color: #d97706; background: var(--yd-warn-bg); }
+.choix button.faux { opacity: 1; border-color: #dc2626; background: var(--yd-err-bg); }
+.retour { margin-top: 12px; padding: 10px 12px; border-left: 3px solid; border-radius: 4px; font-size: 14px; background: var(--yd-bg); }
+.retour.bon { border-color: var(--yd-ok); } .retour.partiel { border-color: var(--yd-warn); } .retour.faux { border-color: var(--yd-err); }
+.retour b.bon { color: var(--yd-ok); } .retour b.partiel { color: var(--yd-warn); } .retour b.faux { color: var(--yd-err); }
+
+/* en clair */
+.clair { background: #2a1215; border: 1px solid #7f1d1d; border-left: 4px solid #ef4444; border-radius: var(--yd-radius); padding: 12px 14px; margin: 0 0 16px; font-size: 15.5px; }
+.clair b { color: #fecaca; }
+abbr { text-decoration: underline dotted #fca5a5; text-underline-offset: 3px; cursor: help; }
+.lexique { margin: 6px 0 0; font-size: 13.5px; color: var(--yd-text-muted); }
+.lexique b { color: var(--yd-text); }
+details.card > summary { list-style: none; cursor: pointer; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary .muted { font-weight: 400; font-size: 12.5px; }
+
+/* aide */
+.aide { position: fixed; right: 18px; bottom: 18px; max-width: 320px; background: #2a1215; border: 1px solid #ef4444; border-radius: 8px; padding: 12px 14px; font-size: 14px; box-shadow: 0 10px 30px #0008; z-index: 20; }
+.aide b { color: #fca5a5; }
+
+/* jalons */
+.jalons { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; position: relative; padding: 18px 6px 10px; }
+.jalons::before { content: ""; position: absolute; left: 10%; right: 10%; top: 25px; border-top: 1px dashed var(--yd-border); }
+.jalon { position: relative; font-size: 13px; }
+.jalon i { display: block; width: 12px; height: 12px; border-radius: 50%; margin: 1px auto 8px; background: var(--yd-surface); border: 2px solid var(--yd-border); }
+.jalon.fait i { background: #ef4444; border-color: #ef4444; }
+.jalon b { display: block; font-weight: 700; }
+.jalon span { font: 12.5px var(--yd-mono); color: var(--yd-text-muted); }
+.delais { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--yd-border); }
+.delais div { padding: 10px 14px; font-size: 12px; color: var(--yd-text-muted); }
+.delais b { display: block; font-size: 20px; color: var(--yd-text); }
+@media (max-width: 640px) { .jalon b { font-size: 11.5px; } .delais { grid-template-columns: 1fr 1fr; } }
+
+/* fenêtres */
+.voile { position: fixed; inset: 0; background: #05080ccc; display: grid; place-items: center; padding: 16px; z-index: 30; }
+.dialog { background: var(--yd-surface); border: 1px solid var(--yd-border); border-radius: 8px; max-width: 640px; width: 100%; padding: 22px; max-height: 92vh; overflow: auto; }
+.dialog h2 { margin: 0 0 10px; font-size: 22px; }
+.dialog p { margin: 0 0 12px; }
+.intro-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.intro-logo svg { width: 46px; height: 46px; }
+.intro-logo .wordmark { font-size: 32px; }
+.liste-intro { margin: 0 0 18px; padding-left: 18px; color: var(--yd-text-muted); font-size: 14px; }
+
+/* flag */
+.flag { margin-top: 16px; border: 1px dashed #ef4444; background: #2a1215; border-radius: 8px; padding: 14px 16px; }
+.flag p { margin: 0 0 8px; }
+.flag code { display: inline-block; font: 600 20px var(--yd-mono); color: #fecaca; background: var(--yd-bg); border: 1px solid #7f1d1d; border-radius: 6px; padding: 8px 12px; word-break: break-all; }
+.flag .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* résultat */
+.score { font: 700 56px/1 var(--yd-font); }
+.score small { font-size: 18px; color: var(--yd-text-muted); font-weight: 400; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+footer { color: var(--yd-text-muted); font-size: 12.5px; padding: 0 20px 30px; max-width: 1120px; margin: 0 auto; }
+</style>
+</head>
+<body>
+
+<!-- icône CyberWarRoom, réutilisée plusieurs fois -->
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icone" viewBox="0 0 240 240">
+    <rect x="2" y="2" width="236" height="236" rx="30" fill="#161D26" stroke="#26303D" stroke-width="4"/>
+    <rect x="104" y="30" width="32" height="14" rx="4" fill="#DDE4EE"/><rect x="114" y="42" width="12" height="16" fill="#DDE4EE"/>
+    <rect x="127.1" y="56" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(12 134.6 63.5)"/>
+    <rect x="142.9" y="61.4" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(25.7 150.4 68.9)"/>
+    <rect x="157" y="70.4" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(39.4 164.5 77.9)"/>
+    <rect x="175.1" y="93.2" width="15" height="15" rx="2" fill="#E5397A" transform="rotate(63.4 182.6 100.7)"/>
+    <rect x="180.7" y="108.9" width="15" height="15" rx="2" fill="#E5397A" transform="rotate(77.1 188.2 116.4)"/>
+    <rect x="182.5" y="125.5" width="15" height="15" rx="2" fill="#E5397A" transform="rotate(90.9 190 133)"/>
+    <rect x="176" y="153.9" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(114.9 183.5 161.4)"/>
+    <rect x="167.2" y="168.1" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(128.6 174.7 175.6)"/>
+    <rect x="155.3" y="179.9" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(142.3 162.8 187.4)"/>
+    <rect x="129.1" y="192.5" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(166.3 136.6 200)"/>
+    <rect x="112.5" y="194.5" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(180 120 202)"/>
+    <rect x="95.9" y="192.5" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(193.7 103.4 200)"/>
+    <rect x="69.7" y="179.9" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(217.7 77.2 187.4)"/>
+    <rect x="57.8" y="168.1" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(231.4 65.3 175.6)"/>
+    <rect x="49" y="153.9" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(245.1 56.5 161.4)"/>
+    <rect x="42.5" y="125.5" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(269.1 50 133)"/>
+    <rect x="44.3" y="108.9" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(282.9 51.8 116.4)"/>
+    <rect x="49.9" y="93.2" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(296.6 57.4 100.7)"/>
+    <rect x="68" y="70.4" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(320.6 75.5 77.9)"/>
+    <rect x="82.1" y="61.4" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(334.3 89.6 68.9)"/>
+    <rect x="97.9" y="56" width="15" height="15" rx="2" fill="#DDE4EE" transform="rotate(348 105.4 63.5)"/>
+    <g transform="translate(120 132) rotate(-12.8) scale(.72)">
+      <circle r="13" fill="none" stroke="#DDE4EE" stroke-width="8"/>
+      <rect x="12" y="-4" width="47" height="8" rx="2" fill="#DDE4EE"/>
+      <rect x="49" y="1" width="8" height="13" rx="1.5" fill="#DDE4EE"/>
+      <rect x="37" y="1" width="7" height="9" rx="1.5" fill="#DDE4EE"/>
+    </g>
+  </symbol>
+</svg>
+
+<header class="header">
+  <div class="container header__top">
+    <a class="brand" id="logo-accueil"><svg><use href="#icone"/></svg><span class="wordmark"><span>CYBER</span>WARROOM</span></a>
+    <div class="header__tools">
+      <input class="search" placeholder="IP, hôte ou compte…" disabled>
+      <button class="btn notif" id="notif">Notifications (0)</button>
+      <button class="btn analyste" disabled>Analyste · toi</button>
+    </div>
+  </div>
+  <div class="container">
+    <nav class="nav">
+      <a>Accueil</a>
+      <a class="lien actif" id="nav-alertes">Alertes</a>
+      <a class="lien" id="nav-incidents">Incidents</a>
+      <a>Événements</a><a>Sources</a><a>Posture</a><a>Administration</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- bandeau incident en cours -->
+  <div class="bandeau cache" id="bandeau">
+    <span class="tplus" id="tplus">T+ 00:00:00</span>
+    <span class="badge b-crit">Critique</span>
+    <span class="txt">INC-0007 · Mouvement latéral Stands → Billetterie · <span id="bandeau-statut">Nouvelle</span></span>
+    <button class="btn btn--primary" id="ouvrir-incident">Ouvrir l'incident</button>
+  </div>
+
+  <!-- ===== liste des alertes ===== -->
+  <section id="vue-alertes">
+    <p class="fil">Alertes</p>
+    <div class="row-between">
+      <h1 class="h1">Alertes</h1>
+      <span class="muted mono" id="horloge" style="font-size:13px;margin-top:12px">24/11/2026 20:21:00</span>
+    </div>
+    <p class="meta">Salon · réseau CyberWarRoom · Sources : Suricata, Wazuh, pare-feu</p>
+    <div class="card">
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Gravité</th><th>Heure</th><th>Règle</th><th>MITRE</th><th>Statut</th></tr></thead>
+          <tbody id="liste"><tr><td colspan="5" class="muted">Aucune alerte pour l'instant. Le salon vient de fermer ses portes.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== détail d'une alerte ===== -->
+  <section id="vue-alerte" class="cache">
+    <p class="fil"><a id="retour-liste">Alertes</a> › <span id="a-fil"></span></p>
+    <div><span id="a-grav"></span> <span id="a-statut"></span></div>
+    <h1 class="h1" id="a-titre"></h1>
+    <p class="meta" id="a-meta"></p>
+
+    <div class="clair" id="a-clair"></div>
+
+    <div class="card decision">
+      <div class="card__h">Ta décision sur cette alerte</div>
+      <div class="card__b">
+        <div class="choix" id="a-choix"></div>
+        <div id="a-retour"></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="card__h">Indices · ce qui s'est passé autour</div>
+        <ul class="chrono" id="a-autour"></ul>
+      </div>
+      <div class="card">
+        <div class="card__h">Champs extraits</div>
+        <table class="champs"><tbody id="a-champs"></tbody></table>
+      </div>
+    </div>
+    <details class="card">
+      <summary class="card__h">Log brut <span class="muted">pour les curieux · cliquer pour afficher</span></summary>
+      <pre class="brut" id="a-brut"></pre>
+    </details>
+    <div class="grid2">
+      <div class="card">
+        <div class="card__h">Notes et historique</div>
+        <ul class="chrono" id="a-notes"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== incident ===== -->
+  <section id="vue-incident" class="cache">
+    <p class="fil"><a id="retour-liste-2">Incidents</a> › INC-0007</p>
+    <div><span class="badge b-crit">Critique</span> <span class="badge b-new" id="i-statut">Nouvelle</span></div>
+    <div class="row-between">
+      <h1 class="h1">INC-0007 · Mouvement latéral Stands → Billetterie</h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+        <button class="btn btn--primary" id="prendre">Prendre l'incident</button>
+        <button class="btn" id="decider" disabled>Décision prise…</button>
+        <button class="btn" id="clore" disabled>Passer en Close</button>
+      </div>
+    </div>
+    <p class="meta">Ouvert automatiquement par la corrélation D4.</p>
+    <div class="clair"><b>Alerte ou incident ?</b> Une alerte, c'est un signal isolé : une machine bizarre, un compte bizarre. Ici, le SIEM a remarqué que <b>D1, D3 et D2 visent la même cible avec le même serveur pirate</b> : ce n'est plus trois petits soucis, c'est <b>une seule attaque en cours</b>. Il ouvre donc un incident, et une personne doit le prendre en charge et décider.</div>
+
+    <div class="card">
+      <div class="card__h">Jalons et délais</div>
+      <div class="jalons">
+        <div class="jalon fait"><i></i><b>Début de l'attaque</b><span>20:21:23</span></div>
+        <div class="jalon fait"><i></i><b>Détection</b><span>20:27:11</span></div>
+        <div class="jalon" id="j-prise"><i></i><b>Prise en compte</b><span>en attente</span></div>
+        <div class="jalon" id="j-decision"><i></i><b>Décision</b><span>en attente</span></div>
+        <div class="jalon" id="j-cloture"><i></i><b>Clôture</b><span>en attente</span></div>
+      </div>
+      <div class="delais">
+        <div>Détection<b>5 min 48 s</b></div>
+        <div>Prise en compte<b id="d-prise">—</b></div>
+        <div>Décision<b id="d-decision">—</b></div>
+        <div>Résolution<b id="d-resol">—</b></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="card__h">Alertes liées · 4</div>
+        <div class="scroll"><table><thead><tr><th>Gravité</th><th>Heure</th><th>Règle</th><th>Ton choix</th></tr></thead><tbody id="i-alertes"></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card__h">Main courante <span class="muted" style="font-weight:400;font-size:12px">ordre chronologique</span></div>
+        <ul class="chrono" id="i-main"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== bilan ===== -->
+  <section id="vue-bilan" class="cache">
+    <p class="fil">Incidents › INC-0007 › Bilan</p>
+    <h1 class="h1">Fin de garde</h1>
+    <div class="card"><div class="card__b">
+      <div class="score"><span id="score">0</span> <small>/ 100</small></div>
+      <p id="appreciation" style="margin:10px 0 0"></p>
+      <div class="flag">
+        <p><b>Ton flag</b> · note-le, c'est la preuve de ton parcours.</p>
+        <div class="row"><code id="flag">CWR{…}</code><button class="btn" id="copier-flag">Copier le flag</button><span class="muted cache" id="flag-copie">Copié</span></div>
+        <p class="muted" id="flag-txt" style="margin:10px 0 0;font-size:13.5px"></p>
+      </div>
+    </div></div>
+    <div class="card">
+      <div class="card__h">Tes décisions</div>
+      <div class="scroll"><table><thead><tr><th>Heure</th><th>Alerte</th><th>Ton choix</th></tr></thead><tbody id="bilan"></tbody></table></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn--primary btn--lg" id="partager">Partager sur LinkedIn</button>
+      <button class="btn btn--lg" id="copier">Copier mon score</button>
+      <button class="btn btn--lg" id="rejouer">Rejouer</button>
+      <span class="muted cache" id="copie" style="align-self:center">Copié</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Simulateur basé sur le SIEM du labo CyberWarRoom (Ydays, Ynov) · scénario « le stand piégé ».
+  Réalisé par Nissa Karadag, cheffe de projet. Adresses et machines de démonstration.
+</footer>
+
+<div class="aide cache" id="aide"></div>
+
+<!-- fenêtre d'accueil -->
+<div class="voile" id="intro">
+  <div class="dialog">
+    <div class="intro-logo"><svg><use href="#icone"/></svg><span class="wordmark"><span>CYBER</span>WARROOM</span></div>
+    <h2>Le stand piégé</h2>
+    <p>20 h 21, le salon vient de fermer. Tu surveilles son réseau depuis l'écran de sécurité (le <abbr title="SIEM : l'outil qui rassemble les journaux de toutes les machines et déclenche des alertes">SIEM</abbr>). Des alertes vont tomber : à toi de repérer le pirate.</p>
+    <ul class="liste-intro">
+      <li>Les alertes arrivent dans la liste : clique dessus pour les ouvrir.</li>
+      <li>Chaque alerte est expliquée en clair. Lis les indices, puis choisis ta réaction.</li>
+      <li>Si les alertes forment une vraie attaque, un incident s'ouvre et c'est toi qui décides.</li>
+    </ul>
+    <button class="btn btn--primary btn--lg" id="commencer">Prendre la garde</button>
+  </div>
+</div>
+
+<!-- fenêtre de décision de crise -->
+<div class="voile cache" id="dlg-decision">
+  <div class="dialog">
+    <h2>Décision de la cellule de crise</h2>
+    <p class="clair"><b>Résumé :</b> une borne de stand, un compte presse et des tentatives vers la billetterie. Le SIEM a relié ces alertes : c'est une seule et même attaque. Que décides-tu ?</p>
+    <div class="choix" id="d-choix"></div>
+    <div id="d-retour"></div>
+    <div class="actions"><button class="btn cache" id="fermer-dlg">Retour à l'incident</button></div>
+  </div>
+</div>
+
+<script>
+// ------------------------------------------------------------------
+// Scénario « le stand piégé » (alertes D1 à D4 du SIEM + un faux positif)
+// r : "bon" | "partiel" | "faux"
+// ------------------------------------------------------------------
+const alertes = [
+  {
+    id: "D1", heure: "20:22:23", grav: "moy", mitre: "T1071.001", source: "Suricata",
+    titre: "D1 Balise C2 depuis une borne du VLAN Stands",
+    vu: "La borne <b>borne-demo-03</b> d'un stand contacte un serveur sur Internet, toujours le même, à intervalle régulier.",
+    mot: "<b>C2</b> = serveur de commande : l'ordinateur depuis lequel un pirate envoie ses ordres.",
+    clair: "Une borne d'un stand envoie un petit message à un serveur sur Internet <b>toutes les 60 secondes</b>, toujours le même. C'est le signe qu'un pirate la contrôle à distance.",
+    champs: [
+      ["Heure d'origine", "24/11/2026 20:22:23"], ["IP source", "10.10.20.114"], ["IP destination", "203.0.113.47"],
+      ["Port", "443"], ["VLAN", "20→ext"], ["Machine", "borne-demo-03"], ["Compte réseau", "—"], ["Règle Wazuh", "100201 · niveau 8"]
+    ],
+    brut: { rule: { id: "100201", level: 8, description: "D1 Balise C2 depuis une borne du VLAN Stands", mitre: { id: ["T1071.001"] } },
+            agent: { id: "000", name: "siem", ip: "10.10.50.10" },
+            data: { srcip: "10.10.20.114", dstip: "203.0.113.47", dstport: "443", hostname: "borne-demo-03" },
+            previous_output: ["tls sni=cdn-update.example · 1,2 ko · toutes les 60 s", "tls sni=cdn-update.example · 1,2 ko · toutes les 60 s"] },
+    autour: [
+      ["20:19:23", "Suricata", "flux 10.10.20.114 → 203.0.113.47:443 · tls sni=cdn-update.example · 1,2 ko"],
+      ["20:20:23", "Suricata", "flux 10.10.20.114 → 203.0.113.47:443 · tls sni=cdn-update.example · 1,2 ko"],
+      ["20:21:23", "Suricata", "flux 10.10.20.114 → 203.0.113.47:443 · tls sni=cdn-update.example · 1,2 ko"],
+      ["20:22:23", "Suricata", "flux 10.10.20.114 → 203.0.113.47:443 · tls sni=cdn-update.example · 1,2 ko"]
+    ],
+    choix: [
+      { r: "bon", t: "Couper la borne du réseau et bloquer le serveur pirate",
+        e: "1,2 ko vers la même IP toutes les 60 s, c'est le battement d'une balise C2 : la borne est pilotée de l'extérieur. On coupe le canal et on sort la borne du réseau." },
+      { r: "partiel", t: "La surveiller, sans rien bloquer pour l'instant",
+        e: "Tu la suis, mais le canal de commande reste ouvert et l'attaquant continue d'agir depuis la borne." },
+      { r: "faux", t: "Fermer l'alerte : c'est juste une mise à jour",
+        e: "Une mise à jour ne contacte pas le même serveur à intervalle fixe avec toujours 1,2 ko. C'est exactement ce que la règle D1 doit attraper." }
+    ]
+  },
+  {
+    id: "FIM", heure: "20:23:10", grav: "basse", mitre: "—", source: "Wazuh (intégrité)",
+    titre: "Intégrité : configuration du site des alertes modifiée",
+    vu: "Un fichier de configuration du <b>site des alertes</b> a été modifié à 20 h 23.",
+    mot: "<b>Intégrité</b> = le SIEM surveille les fichiers importants et prévient dès qu'ils changent.",
+    clair: "Un fichier du site a été modifié ce soir. Mais regarde les indices : c'est l'équipe dev, depuis le réseau admin, à l'heure qu'elle avait annoncée.",
+    champs: [
+      ["Heure d'origine", "24/11/2026 20:23:10"], ["Machine", "site-front (10.10.60.10)"], ["Fichier", "/etc/nginx/sites-enabled/alertes"],
+      ["Connexion", "deploy · clé SSH"], ["IP source", "10.10.50.12"], ["VLAN", "50 (admin)→60"], ["Règle Wazuh", "550 · niveau 7"]
+    ],
+    brut: { rule: { id: "550", level: 7, description: "Integrity checksum changed." },
+            agent: { name: "site-front", ip: "10.10.60.10" },
+            syscheck: { path: "/etc/nginx/sites-enabled/alertes", event: "modified", changed_attributes: ["size", "mtime", "md5", "sha1", "sha256"] } },
+    autour: [
+      ["18:05:00", "Note", "équipe dev : « on déploie la v1.3 du site des alertes ce soir vers 20h20 »"],
+      ["20:22:51", "sshd", "Accepted publickey for deploy from 10.10.50.12 port 50544"],
+      ["20:23:11", "systemd", "Reloaded nginx.service"]
+    ],
+    choix: [
+      { r: "bon", t: "Vérifier avec l'équipe dev, puis fermer l'alerte avec une note « faux positif »",
+        e: "Connexion par clé depuis le VLAN admin, à l'heure annoncée par l'équipe dev : c'est le déploiement prévu. Savoir clore un faux positif, c'est aussi le travail." },
+      { r: "partiel", t: "Fermer l'alerte sans rien noter",
+        e: "Bonne conclusion, mais sans note dans l'historique, la personne de garde suivante refera toute l'analyse." },
+      { r: "faux", t: "Couper le site tout de suite",
+        e: "Tu coupes le site des alertes pendant une mise à jour prévue, en pleine soirée d'incident. Le contexte suffisait à trancher." }
+    ]
+  },
+  {
+    id: "D3", heure: "20:24:44", grav: "moy", mitre: "T1078", source: "Wazuh",
+    titre: "D3 Compte presse suspect connecté hors horaires",
+    vu: "Le compte <b>presse-montage-02</b> s'est connecté à 20 h 24, depuis un ordinateur de la zone presse.",
+    mot: "<b>Hors horaires</b> = la presse n'a accès au réseau que de 8 h à 19 h.",
+    clair: "Le compte d'un journaliste se connecte alors que la presse est partie depuis 19 h. Et son ordinateur appelle <b>le même serveur pirate</b> que la borne.",
+    champs: [
+      ["Heure d'origine", "24/11/2026 20:24:44"], ["IP source", "10.10.40.137"], ["VLAN", "40 (presse)"],
+      ["Machine", "portable-presse-02"], ["Compte réseau", "presse-montage-02"], ["Horaires autorisés", "08:00 – 19:00"], ["Règle Wazuh", "100203 · niveau 8"]
+    ],
+    brut: { rule: { id: "100203", level: 8, description: "D3 Compte presse suspect connecté hors horaires", mitre: { id: ["T1078"] } },
+            agent: { id: "000", name: "siem", ip: "10.10.50.10" },
+            data: { srcip: "10.10.40.137", dstuser: "presse-montage-02", hostname: "portable-presse-02", status: "success" } },
+    autour: [
+      ["18:52:10", "Wazuh", "presse-montage-02 · déconnexion (fin de journée)"],
+      ["20:24:44", "Wazuh", "presse-montage-02 · authentification réussie depuis 10.10.40.137"],
+      ["20:24:58", "Suricata", "flux 10.10.40.137 → 203.0.113.47:443 · tls sni=cdn-update.example"]
+    ],
+    choix: [
+      { r: "bon", t: "Bloquer ce compte le temps de vérifier",
+        e: "Hors horaires, et le portable contacte la même IP que la borne piégée : le compte est très probablement volé. On le coupe d'abord, on vérifie ensuite." },
+      { r: "partiel", t: "Écrire à l'équipe presse et attendre sa réponse",
+        e: "Vérifier, oui, mais pendant que tu attends, le compte reste actif. Désactiver est réversible, une fuite ne l'est pas." },
+      { r: "faux", t: "Fermer l'alerte : un journaliste finit son travail",
+        e: "Regarde la ligne autour de l'alerte : le portable parle à la même IP que la borne. Ce n'est pas un monteur en retard." }
+    ]
+  },
+  {
+    id: "D2", heure: "20:25:53", grav: "haute", mitre: "T1021", source: "Pare-feu, Suricata",
+    titre: "D2 Trafic interdit Stands → Billetterie",
+    vu: "La borne <b>borne-demo-03</b> a tenté de se connecter aux ordinateurs de la <b>billetterie</b>. Le pare-feu a refusé.",
+    mot: "<b>Billetterie</b> = la zone la plus sensible : billets et données des visiteurs.",
+    clair: "La borne piratée essaie d'entrer dans les ordinateurs de la billetterie. Le pare-feu l'a bloquée, mais elle insiste.",
+    champs: [
+      ["Heure d'origine", "24/11/2026 20:25:53"], ["IP source", "10.10.20.114"], ["IP destination", "10.10.30.10"],
+      ["Port", "445 (SMB)"], ["VLAN", "20→30"], ["Machine cible", "billetterie-01"], ["Action pare-feu", "refusé"], ["Règle Wazuh", "100202 · niveau 10"]
+    ],
+    brut: { rule: { id: "100202", level: 10, description: "D2 Trafic interdit Stands → Billetterie", mitre: { id: ["T1021"] } },
+            agent: { id: "000", name: "siem", ip: "10.10.50.10" },
+            data: { srcip: "10.10.20.114", dstip: "10.10.30.10", dstport: "445", action: "deny", acl: "ACL_STANDS" } },
+    autour: [
+      ["20:25:53", "Pare-feu", "list ACL_STANDS denied tcp 10.10.20.114 → 10.10.30.10(445)"],
+      ["20:25:54", "Pare-feu", "list ACL_STANDS denied tcp 10.10.20.114 → 10.10.30.10(3389)"],
+      ["20:25:56", "Pare-feu", "list ACL_STANDS denied tcp 10.10.20.114 → 10.10.30.11(445)"]
+    ],
+    choix: [
+      { r: "bon", t: "Vérifier que la borne est bien coupée et contrôler la billetterie",
+        e: "L'ACL a tenu, mais la borne cherche activement la billetterie. On confirme qu'elle est coupée et on vérifie qu'aucun paquet n'est passé." },
+      { r: "partiel", t: "Fermer l'alerte : le pare-feu a tout bloqué",
+        e: "Pour l'instant oui, mais la borne compromise reste là et va essayer autre chose. La segmentation ralentit, elle ne règle pas." },
+      { r: "faux", t: "Couper le réseau de tous les stands",
+        e: "Tu arrêtes tous les exposants pour une seule borne. On isole la machine, pas la zone entière." }
+    ]
+  }
+];
+
+const d4 = { id: "D4", heure: "20:27:11", grav: "crit", mitre: "T1071, T1021, T1078",
+             titre: "D4 Corrélation : mouvement latéral Stands → Billetterie" };
+
+const decisionsCrise = [
+  { r: "bon", t: "Couper seulement ce qui est piraté (la borne, l'ordinateur presse, le compte) et bloquer le serveur pirate. Le reste du salon continue.",
+    e: "Tu arrêtes l'attaquant sans arrêter le salon. C'est le but de la segmentation : agir zone par zone." },
+  { r: "partiel", t: "Couper tout le réseau du salon le temps d'analyser",
+    e: "Ça stoppe l'attaque, mais aussi la billetterie, les stands et le wifi. Trop lourd pour une menace bien localisée." },
+  { r: "faux", t: "Attendre demain pour ne déranger personne",
+    e: "L'attaquant a déjà un pied dans deux zones et vise la billetterie. Attendre, c'est lui laisser le temps." }
+];
+
+const libelle = { bon: "Correct", partiel: "Incomplet", faux: "Mauvais choix" };
+const pts = { bon: 2, partiel: 1, faux: 0 };
+const gravTxt = { crit: "Critique", haute: "Haute", moy: "Moyenne", basse: "Basse" };
+const gravCls = { crit: "b-crit", haute: "b-haute", moy: "b-moy", basse: "b-basse" };
+
+// état
+let arrivees = [];          // index des alertes arrivées
+let reponses = {};          // id -> "bon" | "partiel" | "faux"
+let statuts = {};           // id -> "Nouvelle" | "En cours" | "Close"
+let incident = null;        // { ouvertA, priseA, decisionA, clotureA, choix }
+let alerteOuverte = null;
+let minuterieTplus = null;
+let notifs = 0;
+
+const $ = (id) => document.getElementById(id);
+
+function badgeStatut(s) {
+  const c = s === "Close" ? "b-close" : s === "En cours" ? "b-cours" : "b-new";
+  return `<span class="badge ${c}">${s}</span>`;
+}
+function badgeGrav(g) { return `<span class="badge ${gravCls[g]}">${gravTxt[g]}</span>`; }
+
+function melanger(t) {
+  t = t.slice();
+  for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; }
+  return t;
+}
+
+function aide(texte) {
+  if (!texte) { $("aide").classList.add("cache"); return; }
+  $("aide").innerHTML = texte;
+  $("aide").classList.remove("cache");
+}
+
+function horloge(h) { $("horloge").textContent = "24/11/2026 " + h; }
+
+function montrer(vue) {
+  ["vue-alertes", "vue-alerte", "vue-incident", "vue-bilan"].forEach(v => $(v).classList.toggle("cache", v !== vue));
+  $("nav-alertes").classList.toggle("actif", vue === "vue-alertes" || vue === "vue-alerte");
+  $("nav-incidents").classList.toggle("actif", vue === "vue-incident" || vue === "vue-bilan");
+  window.scrollTo(0, 0);
+}
+
+// ---------- liste ----------
+function afficherListe(nouvelle) {
+  const lignes = [];
+  if (incident) {
+    lignes.push(`<tr class="cliquable ${nouvelle === "D4" ? "arrivee" : ""}" data-id="D4">
+      <td>${badgeGrav("crit")}</td><td class="mono">${d4.heure}</td>
+      <td><span class="lien-regle">${d4.titre}</span></td><td class="mono">${d4.mitre}</td><td>${badgeStatut(incident.clotureA ? "Close" : incident.priseA ? "En cours" : "Nouvelle")}</td></tr>`);
+  }
+  arrivees.slice().reverse().forEach(i => {
+    const a = alertes[i];
+    lignes.push(`<tr class="cliquable ${nouvelle === a.id ? "arrivee" : ""} ${statuts[a.id] === "Nouvelle" ? "a-traiter" : ""}" data-id="${a.id}">
+      <td>${badgeGrav(a.grav)}</td><td class="mono">${a.heure}</td>
+      <td><span class="lien-regle">${a.titre}</span></td><td class="mono">${a.mitre}</td><td>${badgeStatut(statuts[a.id])}</td></tr>`);
+  });
+  if (lignes.length) $("liste").innerHTML = lignes.join("");
+  $("liste").querySelectorAll("tr.cliquable").forEach(tr => {
+    tr.onclick = () => tr.dataset.id === "D4" ? ouvrirIncident() : ouvrirAlerte(tr.dataset.id);
+  });
+}
+
+function nouvelleAlerte() {
+  const i = arrivees.length;
+  if (i >= alertes.length) { declencherIncident(); return; }
+  arrivees.push(i);
+  const a = alertes[i];
+  statuts[a.id] = "Nouvelle";
+  horloge(a.heure);
+  notifs++;
+  $("notif").textContent = `Notifications (${notifs})`;
+  $("notif").classList.add("ping");
+  afficherListe(a.id);
+  if (i === 0) aide("<b>Nouvelle alerte.</b> Clique sur la ligne pour l'ouvrir.");
+  else aide(`<b>Nouvelle alerte :</b> ${a.titre}`);
+}
+
+// ---------- détail d'une alerte ----------
+function ouvrirAlerte(id) {
+  const a = alertes.find(x => x.id === id);
+  alerteOuverte = a;
+  aide(null);
+  $("notif").classList.remove("ping");
+  $("a-fil").textContent = `${a.id} · ${a.heure}`;
+  $("a-grav").innerHTML = badgeGrav(a.grav);
+  $("a-statut").innerHTML = badgeStatut(statuts[a.id]);
+  $("a-titre").textContent = a.titre;
+  $("a-meta").innerHTML = `<abbr title="MITRE ATT&CK : le catalogue mondial des techniques d'attaque">Technique MITRE</abbr> ${a.mitre} · Sources : ${a.source}`;
+  $("a-clair").innerHTML = `<b>Ce que le SIEM a vu :</b> ${a.vu}<p class="lexique">${a.mot}</p>`;
+  $("a-champs").innerHTML = a.champs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+  const brut = Object.assign({ timestamp: "2026-11-24T" + a.heure + ".000+01:00" }, a.brut);
+  $("a-brut").textContent = JSON.stringify(brut, null, 2);
+  $("a-autour").innerHTML = a.autour.map(([h, s, t]) => `<li><span class="h">${h}</span><span class="s">${s}</span><span>${t}</span></li>`).join("");
+  afficherNotes(a);
+
+  const deja = reponses[a.id];
+  const ordre = melanger(a.choix);
+  $("a-choix").innerHTML = ordre.map((c, k) => `<button data-k="${k}">${c.t}</button>`).join("");
+  $("a-retour").innerHTML = "";
+  $("a-choix").querySelectorAll("button").forEach(b => {
+    b.onclick = () => repondre(a, ordre[Number(b.dataset.k)], ordre);
+    if (deja) b.disabled = true;
+  });
+  if (deja) marquerChoix(a, ordre, a.choix.find(c => c.r === deja));
+  montrer("vue-alerte");
+}
+
+function afficherNotes(a) {
+  const notes = [[a.heure, "Système", "Alerte reçue · Nouvelle"]];
+  if (reponses[a.id]) notes.push([a.heure, "Toi", a.choix.find(c => c.r === reponses[a.id]).t]);
+  $("a-notes").innerHTML = notes.map(([h, s, t]) => `<li><span class="h">${h}</span><span class="s">${s}</span><span>${t}</span></li>`).join("");
+}
+
+function marquerChoix(a, ordre, choix) {
+  $("a-choix").querySelectorAll("button").forEach((b, k) => {
+    b.disabled = true;
+    if (ordre[k].r === "bon") b.classList.add("bon");
+    if (ordre[k] === choix && choix.r !== "bon") b.classList.add(choix.r);
+  });
+  const dernier = arrivees.length === alertes.length && !incident;
+  $("a-retour").innerHTML = `<div class="retour ${choix.r}"><b class="${choix.r}">${libelle[choix.r]}.</b> ${choix.e}
+      <p class="lexique" style="margin-top:8px"><b>En clair :</b> ${a.clair}</p></div>
+    <div class="actions"><button class="btn btn--primary" id="vers-liste">${dernier ? "Retour aux alertes (quelque chose arrive…)" : "Retour aux alertes"}</button></div>`;
+  $("vers-liste").onclick = retourListe;
+}
+
+function repondre(a, choix, ordre) {
+  if (reponses[a.id]) return;
+  reponses[a.id] = choix.r;
+  statuts[a.id] = choix.t.startsWith("Fermer") || choix.t.startsWith("Vérifier avec") ? "Close" : "En cours";
+  $("a-statut").innerHTML = badgeStatut(statuts[a.id]);
+  afficherNotes(a);
+  marquerChoix(a, ordre, choix);
+}
+
+function retourListe() {
+  montrer("vue-alertes");
+  afficherListe();
+  // l'alerte suivante arrive si la dernière arrivée a été traitée
+  const derniere = alertes[arrivees[arrivees.length - 1]];
+  if (!incident && derniere && reponses[derniere.id]) setTimeout(nouvelleAlerte, 1200);
+  else if (!incident && derniere) aide("L'alerte précédente n'est pas encore traitée.");
+}
+
+// ---------- incident ----------
+function declencherIncident() {
+  incident = { ouvertA: Date.now() };
+  horloge(d4.heure);
+  notifs++;
+  $("notif").textContent = `Notifications (${notifs})`;
+  $("bandeau").classList.remove("cache");
+  afficherListe("D4");
+  // T+ depuis le début de l'attaque (20:21:23), puis en temps réel
+  const debut = Date.now() - (5 * 60 + 48) * 1000;
+  clearInterval(minuterieTplus);
+  minuterieTplus = setInterval(() => {
+    const s = Math.floor((Date.now() - debut) / 1000);
+    const f = (n) => String(n).padStart(2, "0");
+    $("tplus").textContent = `T+ ${f(Math.floor(s / 3600))}:${f(Math.floor(s / 60) % 60)}:${f(s % 60)}`;
+  }, 250);
+  aide("<b>Le SIEM a relié les alertes :</b> elles font partie d'une même attaque. Un incident est ouvert, clique sur « Ouvrir l'incident ».");
+}
+
+function duree(ms) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+function heureApres(ms) {
+  // heure simulée = 20:27:11 + temps réel écoulé depuis l'ouverture
+  const base = 20 * 3600 + 27 * 60 + 11 + Math.round(ms / 1000);
+  const f = (n) => String(n).padStart(2, "0");
+  return `${f(Math.floor(base / 3600))}:${f(Math.floor(base / 60) % 60)}:${f(base % 60)}`;
+}
+
+function ouvrirIncident() {
+  aide(null);
+  $("i-alertes").innerHTML = [...alertes.filter(a => a.id !== "FIM"), d4].map(a => {
+    const r = reponses[a.id];
+    const c = a.id === "D4" ? `<span class="muted">corrélation</span>` : `<span style="color:var(--yd-${r === "bon" ? "ok" : r === "partiel" ? "warn" : "err"})">${libelle[r]}</span>`;
+    return `<tr><td>${badgeGrav(a.grav)}</td><td class="mono">${a.heure}</td><td>${a.titre}</td><td>${c}</td></tr>`;
+  }).join("");
+  afficherMainCourante();
+  majIncident();
+  montrer("vue-incident");
+  if (!incident.priseA) aide("Commence par <b>Prendre l'incident</b> : le délai de prise en compte est mesuré.");
+}
+
+function afficherMainCourante() {
+  const l = [
+    ["20:22:23", "Alerte", "D1 Balise C2 depuis une borne du VLAN Stands"],
+    ["20:24:44", "Alerte", "D3 Compte presse suspect connecté hors horaires"],
+    ["20:25:53", "Alerte", "D2 Trafic interdit Stands → Billetterie"],
+    ["20:27:11", "Alerte", "D4 Corrélation : mouvement latéral Stands → Billetterie"],
+    ["20:27:11", "Incident", "Ouvert par la corrélation D4"]
+  ];
+  if (incident.priseA) l.push([heureApres(incident.priseA - incident.ouvertA), "Toi", "Incident pris en compte"]);
+  if (incident.decisionA) l.push([heureApres(incident.decisionA - incident.ouvertA), "Décision", incident.choix.t]);
+  if (incident.clotureA) l.push([heureApres(incident.clotureA - incident.ouvertA), "Incident", "Passé en Close"]);
+  $("i-main").innerHTML = l.map(([h, s, t]) => `<li><span class="h">${h}</span><span class="s">${s}</span><span>${t}</span></li>`).join("");
+}
+
+function majIncident() {
+  const st = incident.clotureA ? "Close" : incident.priseA ? "En cours" : "Nouvelle";
+  $("i-statut").outerHTML = `<span id="i-statut" class="badge ${st === "Close" ? "b-close" : st === "En cours" ? "b-cours" : "b-new"}">${st}</span>`;
+  $("bandeau-statut").textContent = st;
+  $("prendre").disabled = !!incident.priseA;
+  $("decider").disabled = !incident.priseA || !!incident.decisionA;
+  $("clore").disabled = !incident.decisionA || !!incident.clotureA;
+  $("decider").classList.toggle("btn--primary", !!incident.priseA && !incident.decisionA);
+  $("clore").classList.toggle("btn--primary", !!incident.decisionA && !incident.clotureA);
+  const jal = (id, t) => { if (t) { $(id).classList.add("fait"); $(id).querySelector("span").textContent = heureApres(t - incident.ouvertA); } };
+  jal("j-prise", incident.priseA); jal("j-decision", incident.decisionA); jal("j-cloture", incident.clotureA);
+  if (incident.priseA) $("d-prise").textContent = duree(incident.priseA - incident.ouvertA);
+  if (incident.decisionA) $("d-decision").textContent = duree(incident.decisionA - incident.ouvertA);
+  if (incident.clotureA) $("d-resol").textContent = duree(incident.clotureA - incident.ouvertA);
+}
+
+$("prendre").onclick = () => {
+  incident.priseA = Date.now();
+  majIncident(); afficherMainCourante();
+  aide("Maintenant, clique sur <b>Décision prise…</b>");
+};
+
+let ordreCrise = [];
+$("decider").onclick = () => {
+  aide(null);
+  ordreCrise = melanger(decisionsCrise);
+  $("d-choix").innerHTML = ordreCrise.map((c, k) => `<button data-k="${k}">${c.t}</button>`).join("");
+  $("d-retour").innerHTML = "";
+  $("fermer-dlg").classList.add("cache");
+  $("d-choix").querySelectorAll("button").forEach(b => b.onclick = () => {
+    const c = ordreCrise[Number(b.dataset.k)];
+    incident.decisionA = Date.now(); incident.choix = c;
+    $("d-choix").querySelectorAll("button").forEach((x, k) => {
+      x.disabled = true;
+      if (ordreCrise[k].r === "bon") x.classList.add("bon");
+      if (ordreCrise[k] === c && c.r !== "bon") x.classList.add(c.r);
+    });
+    $("d-retour").innerHTML = `<div class="retour ${c.r}"><b class="${c.r}">${libelle[c.r]}.</b> ${c.e}</div>`;
+    $("fermer-dlg").classList.remove("cache");
+  });
+  $("dlg-decision").classList.remove("cache");
+};
+$("fermer-dlg").onclick = () => {
+  $("dlg-decision").classList.add("cache");
+  majIncident(); afficherMainCourante();
+  aide("Dernière étape : <b>Passer en Close</b>.");
+};
+$("clore").onclick = () => {
+  incident.clotureA = Date.now();
+  clearInterval(minuterieTplus);
+  majIncident(); afficherMainCourante();
+  aide(null);
+  setTimeout(bilan, 700);
+};
+
+// ---------- bilan ----------
+async function calculerFlag() {
+  const parcours = alertes.map(a => a.id + ":" + reponses[a.id]).join("|") + "|crise:" + incident.choix.r + "|stand-piege";
+  const octets = new TextEncoder().encode(parcours);
+  const h = await crypto.subtle.digest("SHA-256", octets);
+  const hex = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+  return "CWR{" + hex.slice(0, 4) + "_" + hex.slice(4, 10) + "_" + hex.slice(10, 16) + "}";
+}
+
+function bilan() {
+  let total = 0, max = 0;
+  alertes.forEach(a => { total += pts[reponses[a.id]] || 0; max += 2; });
+  total += (pts[incident.choix.r]) * 2; max += 4;
+  const score = Math.round(total / max * 100);
+  $("score").textContent = score;
+  let t;
+  if (score >= 90) t = "Garde exemplaire : balise repérée, faux positif clos proprement et décision de crise ciblée.";
+  else if (score >= 70) t = "L'attaque est contenue. Quelques réactions sont à affiner, relis les explications.";
+  else if (score >= 45) t = "L'attaquant a été freiné, mais il a eu du temps. Rejoue en lisant bien les lignes « autour de l'alerte ».";
+  else t = "Cette nuit, l'attaquant a eu le champ libre. Rejoue : tout est dans les logs.";
+  $("appreciation").textContent = t + ` Délai de prise en compte de l'incident : ${duree(incident.priseA - incident.ouvertA)}.`;
+  const coul = (r) => `<span style="color:var(--yd-${r === "bon" ? "ok" : r === "partiel" ? "warn" : "err"})">${libelle[r]}</span>`;
+  $("bilan").innerHTML = alertes.map(a => `<tr><td class="mono">${a.heure}</td><td>${a.titre}</td><td>${coul(reponses[a.id])}</td></tr>`).join("")
+    + `<tr><td class="mono">${heureApres(incident.decisionA - incident.ouvertA)}</td><td>Décision de crise INC-0007</td><td>${coul(incident.choix.r)}</td></tr>`;
+  montrer("vue-bilan");
+  calculerFlag().then(f => {
+    $("flag").textContent = f;
+    $("flag-txt").textContent = score === 100
+      ? "Parcours parfait : c'est le vrai flag. Envoie-le à Nissa en message privé pour le valider."
+      : "Chaque parcours donne un flag différent, et un seul est le bon : celui d'un parcours sans faute. Rejoue pour l'obtenir.";
+  });
+}
+
+// ---------- navigation ----------
+$("commencer").onclick = () => { $("intro").classList.add("cache"); setTimeout(nouvelleAlerte, 900); };
+$("retour-liste").onclick = retourListe;
+$("retour-liste-2").onclick = () => { montrer("vue-alertes"); afficherListe(); };
+$("nav-alertes").onclick = () => { if (!$("vue-bilan").classList.contains("cache")) return; retourListe(); };
+$("nav-incidents").onclick = () => { if (incident && !incident.clotureA) ouvrirIncident(); };
+$("ouvrir-incident").onclick = () => { if (incident.clotureA) bilan(); else ouvrirIncident(); };
+$("notif").onclick = () => { if ($("vue-alertes").classList.contains("cache") && $("vue-bilan").classList.contains("cache")) retourListe(); };
+
+const adresse = location.href.split("#")[0].split("?")[0];
+$("partager").onclick = () => window.open("https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(adresse), "_blank", "noopener");
+$("copier").onclick = async () => {
+  const texte = `J'ai fait ${$("score").textContent}/100 sur le simulateur SOC CyberWarRoom (le stand piégé). ${adresse}`;
+  try { await navigator.clipboard.writeText(texte); } catch (e) { prompt("Copie ce texte :", texte); }
+  $("copie").classList.remove("cache"); setTimeout(() => $("copie").classList.add("cache"), 2000);
+};
+$("rejouer").onclick = () => location.reload();
+$("copier-flag").onclick = async () => {
+  const f = $("flag").textContent;
+  try { await navigator.clipboard.writeText(f); } catch (e) { prompt("Copie ton flag :", f); }
+  $("flag-copie").classList.remove("cache"); setTimeout(() => $("flag-copie").classList.add("cache"), 2000);
+};
+</script>
+</body>
+</html>
